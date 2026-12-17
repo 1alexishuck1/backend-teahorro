@@ -20,6 +20,63 @@ export interface MatchedCandidate {
 export interface MatchOutcome {
   best: MatchedCandidate | null;
   alternatives: Array<{ product: ScrapedProduct; score: number }>;
+  tiers?: {
+    economy: ScrapedProduct;
+    mid: ScrapedProduct;
+    premium: ScrapedProduct;
+  };
+}
+
+function pickTierProducts(
+  rankedByCheapest: Array<{ product: ScrapedProduct; score: number }>,
+  lockSingleBrand: boolean
+): { economy: ScrapedProduct; mid: ScrapedProduct; premium: ScrapedProduct } | undefined {
+  if (rankedByCheapest.length === 0) return undefined;
+  const inStockOnly = rankedByCheapest.filter((r) => r.product.inStock);
+  const source = inStockOnly.length > 0 ? inStockOnly : rankedByCheapest;
+
+  const economy = source[0].product;
+  if (lockSingleBrand || source.length === 1) {
+    return { economy, mid: economy, premium: economy };
+  }
+
+  // Filtrar outliers extremos (> 2.5x la mediana) para evitar falsos premium importados/gourmet
+  const medianIdx = Math.floor((source.length - 1) / 2);
+  const medianPrice = source[medianIdx].product.promoPrice ?? source[medianIdx].product.regularPrice;
+  const reasonable = source.filter(
+    (r) => (r.product.promoPrice ?? r.product.regularPrice) <= medianPrice * 2.5
+  );
+  const cleanPool = reasonable.length > 0 ? reasonable : source;
+
+  // Premium: priorizar primeras marcas reconocidas dentro de los candidatos razonables
+  const firstBrands = cleanPool.filter((r) => isFirstBrandProduct(r.product.brand, r.product.rawName));
+  const premium =
+    firstBrands.length > 0
+      ? firstBrands[firstBrands.length - 1].product
+      : cleanPool[cleanPool.length - 1].product;
+
+  // Intermedia: punto medio distinto de economy y premium si hay >= 3 opciones
+  let mid = cleanPool[Math.floor((cleanPool.length - 1) / 2)].product;
+  if (cleanPool.length >= 3) {
+    const econPrice = economy.promoPrice ?? economy.regularPrice;
+    const premPrice = premium.promoPrice ?? premium.regularPrice;
+    const targetMid = (econPrice + premPrice) / 2;
+    const middleCandidates = cleanPool.filter(
+      (r) =>
+        r.product.externalSku !== economy.externalSku &&
+        r.product.externalSku !== premium.externalSku
+    );
+    if (middleCandidates.length > 0) {
+      middleCandidates.sort((a, b) => {
+        const pa = a.product.promoPrice ?? a.product.regularPrice;
+        const pb = b.product.promoPrice ?? b.product.regularPrice;
+        return Math.abs(pa - targetMid) - Math.abs(pb - targetMid);
+      });
+      mid = middleCandidates[0].product;
+    }
+  }
+
+  return { economy, mid, premium };
 }
 
 export interface MatchOptions {
@@ -193,6 +250,8 @@ export async function selectBestMatch(
 
   if (rankedByCheapest.length > 0) {
     const cheapest = rankedByCheapest[0];
+    const lockBrand =
+      requestedBrandTokens.size > 0 || brandTier === 'first_brands' || exactOnly;
     return {
       best: {
         product: cheapest.product,
@@ -204,6 +263,7 @@ export async function selectBestMatch(
             : 'Opción más económica disponible',
       },
       alternatives,
+      tiers: pickTierProducts(rankedByCheapest, lockBrand),
     };
   }
 

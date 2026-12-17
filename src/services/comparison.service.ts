@@ -16,6 +16,26 @@ export interface CompareItemInput {
   quantity: number;
 }
 
+export interface StoreTierVariant {
+  externalSku: string;
+  ean?: string | null;
+  productName: string;
+  brand?: string | null;
+  regularPrice: number;
+  effectivePrice: number;
+  lineTotal: number;
+  lineRegularTotal: number;
+  volumeSavings: number;
+  volumePromoApplied?: string | null;
+  volumeNudge?: string | null;
+  promoCondition?: string | null;
+  unitPriceNormalized?: number | null;
+  unitLabel?: string | null;
+  url?: string | null;
+  imageUrl?: string | null;
+  inStock: boolean;
+}
+
 export interface StoreItemQuote {
   supermarketCode: string;
   supermarketName: string;
@@ -41,6 +61,11 @@ export interface StoreItemQuote {
   matchConfidence?: number;
   matchReason?: string;
   scrapedAt: string;
+  tierVariants?: {
+    economy: StoreTierVariant;
+    mid: StoreTierVariant;
+    premium: StoreTierVariant;
+  };
   alternatives?: Array<{
     externalSku: string;
     rawName: string;
@@ -289,35 +314,66 @@ export async function compareShoppingList(
         };
       } else {
         const p = match.best.product;
-        const effectivePrice = p.promoPrice ?? p.regularPrice;
-        const normUnit = computeNormalizedUnitPrice(p);
-        const vol = calculateVolumePromo(effectivePrice, item.quantity, p.promoCondition);
+        const buildVariant = (prod: ScrapedProduct): StoreTierVariant => {
+          const eff = prod.promoPrice ?? prod.regularPrice;
+          const nu = computeNormalizedUnitPrice(prod);
+          const v = calculateVolumePromo(eff, item.quantity, prod.promoCondition);
+          return {
+            externalSku: prod.externalSku,
+            ean: prod.ean,
+            productName: prod.rawName,
+            brand: prod.brand,
+            regularPrice: prod.regularPrice,
+            effectivePrice: eff,
+            lineTotal: v.lineTotal,
+            lineRegularTotal: v.lineRegularTotal,
+            volumeSavings: v.volumeSavings,
+            volumePromoApplied: v.appliedLabel,
+            volumeNudge: v.nudgeMessage,
+            promoCondition: prod.promoCondition,
+            unitPriceNormalized: nu.value,
+            unitLabel: nu.label,
+            url: prod.url,
+            imageUrl: prod.imageUrl,
+            inStock: prod.inStock,
+          };
+        };
+
+        const baseVariant = buildVariant(p);
+        const tierVariants = match.tiers
+          ? {
+              economy: buildVariant(match.tiers.economy),
+              mid: buildVariant(match.tiers.mid),
+              premium: buildVariant(match.tiers.premium),
+            }
+          : undefined;
 
         quotes[code] = {
           supermarketCode: code,
           supermarketName: adapter.name,
           found: true,
-          inStock: p.inStock,
-          externalSku: p.externalSku,
-          ean: p.ean,
-          productName: p.rawName,
-          brand: p.brand,
-          regularPrice: p.regularPrice,
-          effectivePrice,
-          lineTotal: vol.lineTotal,
-          lineRegularTotal: vol.lineRegularTotal,
-          volumeSavings: vol.volumeSavings,
-          volumePromoApplied: vol.appliedLabel,
-          volumeNudge: vol.nudgeMessage,
-          promoCondition: p.promoCondition,
-          unitPriceNormalized: normUnit.value,
-          unitLabel: normUnit.label,
-          url: p.url,
-          imageUrl: p.imageUrl,
+          inStock: baseVariant.inStock,
+          externalSku: baseVariant.externalSku,
+          ean: baseVariant.ean,
+          productName: baseVariant.productName,
+          brand: baseVariant.brand,
+          regularPrice: baseVariant.regularPrice,
+          effectivePrice: baseVariant.effectivePrice,
+          lineTotal: baseVariant.lineTotal,
+          lineRegularTotal: baseVariant.lineRegularTotal,
+          volumeSavings: baseVariant.volumeSavings,
+          volumePromoApplied: baseVariant.volumePromoApplied,
+          volumeNudge: baseVariant.volumeNudge,
+          promoCondition: baseVariant.promoCondition,
+          unitPriceNormalized: baseVariant.unitPriceNormalized,
+          unitLabel: baseVariant.unitLabel,
+          url: baseVariant.url,
+          imageUrl: baseVariant.imageUrl,
           matchSource: match.best.matchSource,
           matchConfidence: match.best.score,
           matchReason: match.best.reason,
           scrapedAt: nowIso,
+          tierVariants,
           alternatives: match.alternatives.map((a) => ({
             externalSku: a.product.externalSku,
             rawName: a.product.rawName,
