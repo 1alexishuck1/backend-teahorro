@@ -1,0 +1,162 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Supermarket {
+  id                String   @id @default(cuid())
+  code              String   @unique // "COTO", "DIA", etc.
+  name              String
+  baseUrl           String
+  isActive          Boolean  @default(true)
+  minShippingAmount Float    @default(0)
+  shippingCost      Float    @default(0)
+  defaultBranchCode String   @default("200")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  branches       Branch[]
+  storeProducts  StoreProduct[]
+  scrapeRuns     ScrapeRun[]
+  manualMatches  ManualMatchOverride[]
+}
+
+model Branch {
+  id            String   @id @default(cuid())
+  supermarketId String
+  externalCode  String
+  name          String
+  postalCode    String?
+  zone          String?
+  isDefault     Boolean  @default(false)
+
+  supermarket Supermarket     @relation(fields: [supermarketId], references: [id], onDelete: Cascade)
+  prices      PriceSnapshot[]
+
+  @@unique([supermarketId, externalCode])
+}
+
+model CanonicalProduct {
+  id             String   @id @default(cuid())
+  normalizedName String
+  brand          String?
+  category       String?
+  unitType       String?  // "g", "ml", "un"
+  unitValue      Float?
+  packCount      Int      @default(1)
+  ean            String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  storeProducts     StoreProduct[]
+  shoppingListItems ShoppingListItem[]
+}
+
+model StoreProduct {
+  id                 String   @id @default(cuid())
+  supermarketId      String
+  canonicalProductId String?
+  externalSku        String
+  ean                String?
+  rawName            String
+  normalizedName     String
+  brand              String?
+  unitType           String?  // "g", "ml", "un"
+  unitValue          Float?
+  packCount          Int      @default(1)
+  url                String?
+  imageUrl           String?
+  matchConfidence    Float?
+  matchSource        String?  // "EAN", "RULE", "AI", "MANUAL"
+  lastSeenAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  supermarket      Supermarket       @relation(fields: [supermarketId], references: [id], onDelete: Cascade)
+  canonicalProduct CanonicalProduct? @relation(fields: [canonicalProductId], references: [id], onDelete: SetNull)
+  prices           PriceSnapshot[]
+
+  @@unique([supermarketId, externalSku])
+  @@index([ean])
+  @@index([normalizedName])
+}
+
+model PriceSnapshot {
+  id             String   @id @default(cuid())
+  storeProductId String
+  branchId       String?
+  regularPrice   Float
+  promoPrice     Float?
+  promoCondition String?
+  inStock        Boolean  @default(true)
+  scrapedAt      DateTime @default(now())
+
+  storeProduct StoreProduct @relation(fields: [storeProductId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([storeProductId, scrapedAt(sort: Desc)])
+}
+
+model ShoppingList {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items ShoppingListItem[]
+}
+
+model ShoppingListItem {
+  id                 String   @id @default(cuid())
+  listId             String
+  rawQuery           String
+  quantity           Int      @default(1)
+  canonicalProductId String?
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  list             ShoppingList      @relation(fields: [listId], references: [id], onDelete: Cascade)
+  canonicalProduct CanonicalProduct? @relation(fields: [canonicalProductId], references: [id], onDelete: SetNull)
+}
+
+model AiMatchCache {
+  id              String   @id @default(cuid())
+  queryHash       String
+  candidatesHash  String
+  selectedSku     String?
+  confidence      Float    @default(0)
+  reason          String?
+  modelUsed       String
+  createdAt       DateTime @default(now())
+
+  @@unique([queryHash, candidatesHash])
+}
+
+model ManualMatchOverride {
+  id              String   @id @default(cuid())
+  normalizedQuery String
+  supermarketId   String
+  externalSku     String
+  createdAt       DateTime @default(now())
+
+  supermarket Supermarket @relation(fields: [supermarketId], references: [id], onDelete: Cascade)
+
+  @@unique([normalizedQuery, supermarketId])
+}
+
+model ScrapeRun {
+  id            String    @id @default(cuid())
+  supermarketId String
+  status        String    // "RUNNING", "SUCCESS", "ERROR"
+  itemsScraped  Int       @default(0)
+  errorMessage  String?
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+
+  supermarket Supermarket @relation(fields: [supermarketId], references: [id], onDelete: Cascade)
+}
