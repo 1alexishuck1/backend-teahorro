@@ -14,7 +14,7 @@ const VARIANT_GROUPS: Array<{ tag: string; patterns: RegExp[] }> = [
   { tag: 'entera', patterns: [/\benter[ao]s?\b/] },
   { tag: 'descremada', patterns: [/\bdescremad[ao]s?\b/, /\b0%\b/, /\bsemi\s*descremad[ao]s?\b/] },
   { tag: 'sin_lactosa', patterns: [/\bsin\s+lactosa\b/, /\bdeslactosad[ao]\b/] },
-  { tag: 'light_zero', patterns: [/\blight\b/, /\bzero\b/, /\bsin\s+azucar\b/, /\bdiet\b/] },
+  { tag: 'light_zero', patterns: [/\blight\b/, /\bzero\b/, /\bsin\s+azucar(?:es)?\b/, /\bdiet\b/, /\bsabor\s+liviano\b/] },
   { tag: 'sin_tacc', patterns: [/\bsin\s+tacc\b/, /\bgluten\s*free\b/] },
   { tag: 'integral', patterns: [/\bintegral(?:es)?\b/] },
   { tag: 'girasol', patterns: [/\bgirasol\b/] },
@@ -51,9 +51,25 @@ export function normalizeText(input: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[,;()[\]]/g, ' ')
+    .replace(/(\d),(\d)/g, '$1.$2')
+    .replace(/\bcoca[\s-]*cola\b/g, 'coca cola')
+    .replace(/[,;()[\]-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function expandArgentineQuery(query: string): string {
+  let q = query.trim();
+  if (/\bcoca\b/i.test(q) && !/\bcoca[\s-]*cola\b/i.test(q)) {
+    q = q.replace(/\bcoca\b/gi, 'Coca Cola');
+  }
+  if (/\byerba\b/i.test(q) && !/\bmate\b/i.test(q)) {
+    q = q.replace(/\byerba\b/gi, 'Yerba Mate');
+  }
+  if (/\bserenisima\b/i.test(q) && !/\bla\s+serenisima\b/i.test(q)) {
+    q = q.replace(/\bserenisima\b/gi, 'La Serenisima');
+  }
+  return q;
 }
 
 export function parseProductQuery(raw: string): ParsedProductInfo {

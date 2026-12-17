@@ -138,6 +138,7 @@ function fallbackParseNaturalList(text: string): ParsedVoiceItem[] {
     .replace(/\b(?:un\s+)?kilos?\s+y\s+medio\b/gi, '1.5 kg')
     .replace(/\bmedio\s+litro\b/gi, '500 ml')
     .replace(/\bmedio\s+kilo\b/gi, '500 g')
+    .replace(/\bcoca\b(?!\s*cola)/gi, 'Coca-Cola')
     .replace(/\b(?:che|necesito|quiero|comprar|busca|buscame|agrega|agregame|traeme|dame|por favor)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();

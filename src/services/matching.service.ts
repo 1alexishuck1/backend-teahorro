@@ -3,6 +3,7 @@ import { ScrapedProduct } from '../scrapers/core/types';
 import {
   areVariantsCompatible,
   computeLexicalScore,
+  expandArgentineQuery,
   isFirstBrandProduct,
   normalizeBrandName,
   parseProductQuery,
@@ -39,7 +40,7 @@ export async function selectBestMatch(
     return { best: null, alternatives: [] };
   }
 
-  const parsedQuery = parseProductQuery(rawQuery);
+  const parsedQuery = parseProductQuery(expandArgentineQuery(rawQuery));
 
   // 1. Revisar override manual del usuario en PostgreSQL
   try {

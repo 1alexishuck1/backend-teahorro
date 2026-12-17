@@ -4,6 +4,7 @@ import { ScrapedProduct } from '../scrapers/core/types';
 import { getSupermarketAdapter } from '../scrapers/registry';
 import {
   areVariantsCompatible,
+  expandArgentineQuery,
   isFirstBrandProduct,
   parseProductQuery,
 } from '../utils/normalizer';
@@ -221,12 +222,13 @@ export async function compareShoppingList(
     onProgress?.({ current: idx + 1, total: items.length, query: item.query });
     const candidatesByStore = new Map<string, ScrapedProduct[]>();
 
-    // Buscar en paralelo en los supermercados seleccionados
+    // Buscar en paralelo en los supermercados seleccionados usando alias argentinos
+    const searchQuery = expandArgentineQuery(item.query);
     await Promise.all(
       activeCodes.map(async (code) => {
         const adapter = getSupermarketAdapter(code)!;
         try {
-          const found = await adapter.searchProducts(item.query, 15);
+          const found = await adapter.searchProducts(searchQuery, 24);
           candidatesByStore.set(code, found);
           // Persistir snapshots en segundo plano sin frenar la respuesta
           void persistSearchSnapshot(code, found);

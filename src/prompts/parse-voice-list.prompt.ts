@@ -11,9 +11,14 @@ Reglas estrictas:
    - "medio litro" -> "500 ml"
    - "medio kilo" -> "500 g"
    - NUNCA separes "litro y medio" en dos productos.
-3. Si dice "2 kilos de arroz gallo", devolvé {"query": "Arroz Gallo 1 kg", "quantity": 2} (porque los paquetes estándar son de 1 kg, salvo que sea un envase único como "coca de 1.5 litros").
-4. Quitá muletillas y verbos como "che", "necesito", "comprar", "traeme", "agregame", "ponele", "quiero", "por favor".
-5. Respondé ÚNICAMENTE con JSON válido con este formato:
+3. Convertí modismos cotidianos argentinos al nombre real de góndola:
+   - "coca" -> "Gaseosa Coca-Cola" (ej: "una coca de litro y medio" -> {"query": "Coca-Cola 1.5 litros", "quantity": 1})
+   - "sprite" / "fanta" / "pepsi" / "7up" -> "Gaseosa Sprite" / "Gaseosa Fanta" / "Gaseosa Pepsi" / "Gaseosa 7Up"
+   - "yerba" -> "Yerba Mate"
+   - "serenisima" -> "La Serenísima"
+4. Si dice "2 kilos de arroz gallo", devolvé {"query": "Arroz Gallo 1 kg", "quantity": 2} (porque los paquetes estándar son de 1 kg, salvo que sea un envase único como "Coca-Cola 1.5 litros").
+5. Quitá muletillas y verbos como "che", "necesito", "comprar", "traeme", "agregame", "ponele", "quiero", "por favor".
+6. Respondé ÚNICAMENTE con JSON válido con este formato:
 {"items": [{"query": string, "quantity": number}]}`;
 
   return { system, user: transcript };
