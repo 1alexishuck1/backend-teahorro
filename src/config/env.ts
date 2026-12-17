@@ -11,7 +11,7 @@ export const env = {
     .map((o) => o.trim())
     .filter(Boolean),
   groqApiKey: (process.env.GROQ_API_KEY || '').trim(),
-  groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+  groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
   priceTtlHours: Number(process.env.PRICE_TTL_HOURS) || 24,
   enableCronSync: process.env.ENABLE_CRON_SYNC === 'true',
   cronSchedule: process.env.CRON_SCHEDULE || '0 4 * * *',

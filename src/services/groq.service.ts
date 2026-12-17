@@ -22,6 +22,48 @@ function sha256(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
 }
 
+const FALLBACK_GROQ_MODEL = 'openai/gpt-oss-20b';
+
+async function callGroqJson<T>(
+  system: string,
+  user: string,
+  maxTokens: number
+): Promise<{ data: T; modelUsed: string } | null> {
+  const client = getGroqClient();
+  if (!client) return null;
+
+  const modelsToTry =
+    env.groqModel === FALLBACK_GROQ_MODEL
+      ? [env.groqModel]
+      : [env.groqModel, FALLBACK_GROQ_MODEL];
+
+  for (const model of modelsToTry) {
+    try {
+      const completion = await client.chat.completions.create({
+        model,
+        temperature: 0.1,
+        max_tokens: maxTokens,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      });
+
+      const content = completion.choices[0]?.message?.content;
+      if (!content) continue;
+      return { data: JSON.parse(content) as T, modelUsed: model };
+    } catch (err) {
+      console.warn(
+        `[Groq ${model}] Error:`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  return null;
+}
+
 export interface AiMatchResult {
   selectedSku: string | null;
   confidence: number;
@@ -59,56 +101,35 @@ export async function disambiguateProductWithGroq(
   }
 
   // 2. Llamar a Groq solo si hay API key configurada
-  const client = getGroqClient();
-  if (!client) return null;
-
   const { system, user } = buildMatchDisambiguationPrompt(query, supermarketName, candidates);
+  const res = await callGroqJson<{
+    selectedSku?: string | null;
+    confidence?: number;
+    reason?: string;
+  }>(system, user, 220);
+
+  if (!res) return null;
+
+  const selectedSku = res.data.selectedSku ?? null;
+  const confidence = typeof res.data.confidence === 'number' ? res.data.confidence : 0.7;
+  const reason = res.data.reason || 'Desambiguado por Groq IA';
 
   try {
-    const completion = await client.chat.completions.create({
-      model: env.groqModel,
-      temperature: 0.1,
-      max_tokens: 220,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
+    await prisma.aiMatchCache.create({
+      data: {
+        queryHash,
+        candidatesHash,
+        selectedSku,
+        confidence,
+        reason,
+        modelUsed: res.modelUsed,
+      },
     });
-
-    const content = completion.choices[0]?.message?.content;
-    if (!content) return null;
-
-    const parsed = JSON.parse(content) as {
-      selectedSku?: string | null;
-      confidence?: number;
-      reason?: string;
-    };
-
-    const selectedSku = parsed.selectedSku ?? null;
-    const confidence = typeof parsed.confidence === 'number' ? parsed.confidence : 0.7;
-    const reason = parsed.reason || 'Desambiguado por Groq IA';
-
-    try {
-      await prisma.aiMatchCache.create({
-        data: {
-          queryHash,
-          candidatesHash,
-          selectedSku,
-          confidence,
-          reason,
-          modelUsed: env.groqModel,
-        },
-      });
-    } catch {
-      // Ignorar si falla guardado en caché
-    }
-
-    return { selectedSku, confidence, reason, fromCache: false };
-  } catch (err) {
-    console.warn('[Groq] Error desambiguando producto:', err instanceof Error ? err.message : err);
-    return null;
+  } catch {
+    // Ignorar si falla guardado en caché
   }
+
+  return { selectedSku, confidence, reason, fromCache: false };
 }
 
 export interface ParsedVoiceItem {
@@ -177,47 +198,25 @@ function fallbackParseNaturalList(text: string): ParsedVoiceItem[] {
 export async function parseNaturalListWithGroq(
   transcript: string
 ): Promise<{ items: ParsedVoiceItem[]; usedAi: boolean }> {
-  const client = getGroqClient();
-  if (!client) {
-    return { items: fallbackParseNaturalList(transcript), usedAi: false };
-  }
-
   const { system, user } = buildParseVoiceListPrompt(transcript);
-  try {
-    const completion = await client.chat.completions.create({
-      model: env.groqModel,
-      temperature: 0.1,
-      max_tokens: 700,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-    });
+  const res = await callGroqJson<{
+    items?: Array<{ query?: string; quantity?: number }>;
+  }>(system, user, 700);
 
-    const content = completion.choices[0]?.message?.content;
-    if (!content) {
-      return { items: fallbackParseNaturalList(transcript), usedAi: false };
-    }
-
-    const parsed = JSON.parse(content) as {
-      items?: Array<{ query?: string; quantity?: number }>;
-    };
-
-    const items = (parsed.items || [])
-      .map((i) => ({
-        query: String(i.query || '').trim(),
-        quantity: Math.min(99, Math.max(1, Math.round(Number(i.quantity) || 1))),
-      }))
-      .filter((i) => i.query.length >= 2);
-
-    if (items.length === 0) {
-      return { items: fallbackParseNaturalList(transcript), usedAi: false };
-    }
-
-    return { items, usedAi: true };
-  } catch (err) {
-    console.warn('[Groq] Error parseando lista natural:', err instanceof Error ? err.message : err);
+  if (!res) {
     return { items: fallbackParseNaturalList(transcript), usedAi: false };
   }
+
+  const items = (res.data.items || [])
+    .map((i) => ({
+      query: String(i.query || '').trim(),
+      quantity: Math.min(99, Math.max(1, Math.round(Number(i.quantity) || 1))),
+    }))
+    .filter((i) => i.query.length >= 2);
+
+  if (items.length === 0) {
+    return { items: fallbackParseNaturalList(transcript), usedAi: false };
+  }
+
+  return { items, usedAi: true };
 }
