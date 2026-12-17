@@ -59,3 +59,7 @@ export const manualOverrideSchema = z.object({
 export const parseNaturalListSchema = z.object({
   text: z.string().min(2, 'Decí o escribí al menos un producto').max(2000),
 });
+
+export const registerVisitSchema = z.object({
+  fingerprint: z.string().min(8).max(128),
+});

@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { AVAILABLE_BANKS, getAllBankPromosGrouped } from '../config/payment-promos';
+import { prisma } from '../config/prisma';
 import { getAllAdapters, getSupermarketAdapter } from '../scrapers/registry';
 import { compareShoppingList } from '../services/comparison.service';
 import { parseNaturalListWithGroq } from '../services/groq.service';
@@ -89,6 +90,33 @@ export async function parseNaturalListHandler(req: Request, res: Response, next:
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);
+  }
+}
+
+export async function registerVisitHandler(req: Request, res: Response) {
+  const { fingerprint } = req.body as { fingerprint: string };
+  try {
+    await prisma.appVisitor.upsert({
+      where: { fingerprint },
+      update: {
+        lastSeenAt: new Date(),
+        visitsCount: { increment: 1 },
+      },
+      create: { fingerprint },
+    });
+    const totalVisitors = await prisma.appVisitor.count();
+    res.json({ success: true, data: { totalVisitors } });
+  } catch {
+    res.json({ success: true, data: { totalVisitors: 1 } });
+  }
+}
+
+export async function getVisitorsCountHandler(_req: Request, res: Response) {
+  try {
+    const totalVisitors = await prisma.appVisitor.count();
+    res.json({ success: true, data: { totalVisitors } });
+  } catch {
+    res.json({ success: true, data: { totalVisitors: 1 } });
   }
 }
 

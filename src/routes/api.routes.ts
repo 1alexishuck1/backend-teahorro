@@ -4,9 +4,11 @@ import {
   compareStreamHandler,
   getBankPromosHandler,
   getOffersHandler,
+  getVisitorsCountHandler,
   listPaymentMethodsHandler,
   listSupermarketsHandler,
   parseNaturalListHandler,
+  registerVisitHandler,
   searchProductsHandler,
   triggerSyncHandler,
 } from '../controllers/compare.controller';
@@ -24,6 +26,7 @@ import {
   createListSchema,
   manualOverrideSchema,
   parseNaturalListSchema,
+  registerVisitSchema,
   searchProductsQuerySchema,
   updateListSchema,
 } from '../validations/compare.validation';
@@ -46,3 +49,5 @@ apiRouter.delete('/lists/:id', deleteListHandler);
 
 apiRouter.post('/matches/override', validate(manualOverrideSchema), manualOverrideHandler);
 apiRouter.post('/lists/parse-text', validate(parseNaturalListSchema), parseNaturalListHandler);
+apiRouter.post('/metrics/visit', validate(registerVisitSchema), registerVisitHandler);
+apiRouter.get('/metrics/visitors', getVisitorsCountHandler);

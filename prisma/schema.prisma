@@ -160,3 +160,11 @@ model ScrapeRun {
 
   supermarket Supermarket @relation(fields: [supermarketId], references: [id], onDelete: Cascade)
 }
+
+model AppVisitor {
+  id          String   @id @default(cuid())
+  fingerprint String   @unique
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  visitsCount Int      @default(1)
+}
