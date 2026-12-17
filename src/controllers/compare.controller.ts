@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { AVAILABLE_BANKS, getAllBankPromosGrouped } from '../config/payment-promos';
 import { getAllAdapters, getSupermarketAdapter } from '../scrapers/registry';
 import { compareShoppingList } from '../services/comparison.service';
+import { parseNaturalListWithGroq } from '../services/groq.service';
 import { getWeeklyOffers } from '../services/offers.service';
 import { runCatalogSync } from '../jobs/sync.job';
 
@@ -79,6 +80,16 @@ export async function getBankPromosHandler(req: Request, res: Response) {
   const supermarketCode = req.query.supermarket ? String(req.query.supermarket) : undefined;
   const data = getAllBankPromosGrouped({ query, supermarketCode });
   res.json({ success: true, data });
+}
+
+export async function parseNaturalListHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { text } = req.body as { text: string };
+    const result = await parseNaturalListWithGroq(text);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
 }
 
 export async function searchProductsHandler(req: Request, res: Response, next: NextFunction) {

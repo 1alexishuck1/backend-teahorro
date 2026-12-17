@@ -55,3 +55,7 @@ export const manualOverrideSchema = z.object({
   supermarketCode: z.string().min(2).max(20),
   externalSku: z.string().min(1).max(80),
 });
+
+export const parseNaturalListSchema = z.object({
+  text: z.string().min(2, 'Decí o escribí al menos un producto').max(2000),
+});

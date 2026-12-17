@@ -6,6 +6,7 @@ import {
   buildMatchDisambiguationPrompt,
   MatchCandidateForAi,
 } from '../prompts/match-disambiguation.prompt';
+import { buildParseVoiceListPrompt } from '../prompts/parse-voice-list.prompt';
 
 let groqClient: Groq | null = null;
 
@@ -107,5 +108,92 @@ export async function disambiguateProductWithGroq(
   } catch (err) {
     console.warn('[Groq] Error desambiguando producto:', err instanceof Error ? err.message : err);
     return null;
+  }
+}
+
+export interface ParsedVoiceItem {
+  query: string;
+  quantity: number;
+}
+
+const SPOKEN_NUMBERS: Record<string, number> = {
+  un: 1,
+  uno: 1,
+  una: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+  diez: 10,
+};
+
+function fallbackParseNaturalList(text: string): ParsedVoiceItem[] {
+  const parts = text
+    .split(/(?:,|\n|\by\b)/i)
+    .map((p) => p.replace(/^(?:che|necesito|quiero|agrega|agregame|traeme|dame)\s+/i, '').trim())
+    .filter((p) => p.length >= 2);
+
+  return parts.map((part) => {
+    const m = part.match(/^(\d{1,2}|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(.+)$/i);
+    if (m) {
+      const rawNum = m[1].toLowerCase();
+      const qty = SPOKEN_NUMBERS[rawNum] ?? Number(rawNum);
+      if (!Number.isNaN(qty) && qty >= 1 && qty <= 99) {
+        return { query: m[2].trim(), quantity: qty };
+      }
+    }
+    return { query: part, quantity: 1 };
+  });
+}
+
+export async function parseNaturalListWithGroq(
+  transcript: string
+): Promise<{ items: ParsedVoiceItem[]; usedAi: boolean }> {
+  const client = getGroqClient();
+  if (!client) {
+    return { items: fallbackParseNaturalList(transcript), usedAi: false };
+  }
+
+  const { system, user } = buildParseVoiceListPrompt(transcript);
+  try {
+    const completion = await client.chat.completions.create({
+      model: env.groqModel,
+      temperature: 0.1,
+      max_tokens: 700,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+    });
+
+    const content = completion.choices[0]?.message?.content;
+    if (!content) {
+      return { items: fallbackParseNaturalList(transcript), usedAi: false };
+    }
+
+    const parsed = JSON.parse(content) as {
+      items?: Array<{ query?: string; quantity?: number }>;
+    };
+
+    const items = (parsed.items || [])
+      .map((i) => ({
+        query: String(i.query || '').trim(),
+        quantity: Math.min(99, Math.max(1, Math.round(Number(i.quantity) || 1))),
+      }))
+      .filter((i) => i.query.length >= 2);
+
+    if (items.length === 0) {
+      return { items: fallbackParseNaturalList(transcript), usedAi: false };
+    }
+
+    return { items, usedAi: true };
+  } catch (err) {
+    console.warn('[Groq] Error parseando lista natural:', err instanceof Error ? err.message : err);
+    return { items: fallbackParseNaturalList(transcript), usedAi: false };
   }
 }
