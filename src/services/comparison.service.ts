@@ -8,6 +8,7 @@ import {
   isFirstBrandProduct,
   parseProductQuery,
 } from '../utils/normalizer';
+import { findBetterSizeTip } from '../utils/size-advisor';
 import { calculateVolumePromo } from '../utils/volume-promo';
 import { selectBestMatch } from './matching.service';
 
@@ -28,6 +29,7 @@ export interface StoreTierVariant {
   volumeSavings: number;
   volumePromoApplied?: string | null;
   volumeNudge?: string | null;
+  sizeTip?: string | null;
   promoCondition?: string | null;
   unitPriceNormalized?: number | null;
   unitLabel?: string | null;
@@ -52,6 +54,7 @@ export interface StoreItemQuote {
   volumeSavings?: number;
   volumePromoApplied?: string | null;
   volumeNudge?: string | null;
+  sizeTip?: string | null;
   promoCondition?: string | null;
   unitPriceNormalized?: number | null;
   unitLabel?: string | null;
@@ -330,6 +333,14 @@ export async function compareShoppingList(
             volumeSavings: v.volumeSavings,
             volumePromoApplied: v.appliedLabel,
             volumeNudge: v.nudgeMessage,
+            sizeTip: findBetterSizeTip(
+              item.query,
+              item.quantity,
+              prod,
+              v.lineTotal,
+              candidates,
+              brandTier
+            ),
             promoCondition: prod.promoCondition,
             unitPriceNormalized: nu.value,
             unitLabel: nu.label,
@@ -364,6 +375,7 @@ export async function compareShoppingList(
           volumeSavings: baseVariant.volumeSavings,
           volumePromoApplied: baseVariant.volumePromoApplied,
           volumeNudge: baseVariant.volumeNudge,
+          sizeTip: baseVariant.sizeTip,
           promoCondition: baseVariant.promoCondition,
           unitPriceNormalized: baseVariant.unitPriceNormalized,
           unitLabel: baseVariant.unitLabel,

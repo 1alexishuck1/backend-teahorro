@@ -1,4 +1,4 @@
-import { parseProductQuery } from '../../utils/normalizer';
+import { parseProductQuery, stripUnitTermsForSearch } from '../../utils/normalizer';
 import { cleanPromoLabel } from '../../utils/volume-promo';
 import { fetchJsonWithRetry } from '../core/http';
 import { ScrapedProduct, SupermarketAdapter } from '../core/types';
@@ -39,9 +39,11 @@ export class VtexBaseAdapter implements SupermarketAdapter {
     private promoLabel = 'Oferta online'
   ) {}
 
-  async searchProducts(query: string, limit = 15): Promise<ScrapedProduct[]> {
-    const encoded = encodeURIComponent(query.trim());
-    const to = Math.max(0, limit - 1);
+  async searchProducts(query: string, limit = 24): Promise<ScrapedProduct[]> {
+    const searchTerm = stripUnitTermsForSearch(query);
+    const encoded = encodeURIComponent(searchTerm);
+    const pageLimit = Math.max(limit, 24);
+    const to = Math.max(0, pageLimit - 1);
     const url = `${this.baseUrl}/api/catalog_system/pub/products/search?ft=${encoded}&_from=0&_to=${to}`;
 
     const items = await fetchJsonWithRetry<VtexProduct[]>(url);

@@ -72,6 +72,20 @@ export function expandArgentineQuery(query: string): string {
   return q;
 }
 
+export function stripUnitTermsForSearch(query: string): string {
+  const cleaned = query
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/(\d),(\d)/g, '$1.$2')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:litros?|lts?|lt|l|mililitros?|ml|cc|kilogramos?|kilos?|kgs?|kg|gramos?|grms?|grm|grs?|gr|g|unidades?|un)\b/g, ' ')
+    .replace(/\b(?:litros?|lts?|lt|mililitros?|ml|cc|kilogramos?|kilos?|kgs?|kg|gramos?|grms?|grm|grs?|gr|unidades?|de|del|la|el)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return cleaned.length >= 2 ? cleaned : query.trim();
+}
+
 export function parseProductQuery(raw: string): ParsedProductInfo {
   const normalized = normalizeText(raw);
 
@@ -138,7 +152,11 @@ export function parseProductQuery(raw: string): ParsedProductInfo {
   };
 }
 
-export function areVariantsCompatible(query: ParsedProductInfo, candidate: ParsedProductInfo): boolean {
+export function areVariantsCompatible(
+  query: ParsedProductInfo,
+  candidate: ParsedProductInfo,
+  options: { ignoreSize?: boolean } = {}
+): boolean {
   for (const [a, b] of CONFLICTING_PAIRS) {
     if ((query.variants.has(a) && candidate.variants.has(b)) || (query.variants.has(b) && candidate.variants.has(a))) {
       return false;
@@ -156,7 +174,7 @@ export function areVariantsCompatible(query: ParsedProductInfo, candidate: Parse
     if (query.unitType !== candidate.unitType) {
       return false;
     }
-    if (query.unitValue && candidate.unitValue) {
+    if (!options.ignoreSize && query.unitValue && candidate.unitValue) {
       const ratio = candidate.unitValue / query.unitValue;
       if (ratio < 0.75 || ratio > 1.25) {
         return false;

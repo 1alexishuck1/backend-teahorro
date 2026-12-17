@@ -1,4 +1,4 @@
-import { parseProductQuery } from '../../utils/normalizer';
+import { parseProductQuery, stripUnitTermsForSearch } from '../../utils/normalizer';
 import { cleanPromoLabel } from '../../utils/volume-promo';
 import { fetchJsonWithRetry } from '../core/http';
 import { ScrapedProduct, SupermarketAdapter } from '../core/types';
@@ -28,26 +28,13 @@ function findCotoRecords(node: unknown): CotoRecord[] {
   return [];
 }
 
-function buildCotoSearchTerm(query: string): string {
-  const cleaned = query
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\b\d+(?:[.,]\d+)?\s*(?:litros?|lts?|lt|l|mililitros?|ml|cc|kilogramos?|kilos?|kgs?|kg|gramos?|grs?|gr|g|unidades?|un)\b/g, ' ')
-    .replace(/\b(?:litros?|lts?|lt|mililitros?|ml|cc|kilogramos?|kilos?|kgs?|kg|gramos?|grs?|gr|unidades?|de|del|la|el)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  return cleaned.length >= 2 ? cleaned : query.trim();
-}
-
 export class CotoAdapter implements SupermarketAdapter {
   code = 'COTO';
   name = 'Coto Digital';
   baseUrl = 'https://www.coto.com.ar';
 
   async searchProducts(query: string, limit = 24): Promise<ScrapedProduct[]> {
-    const searchTerm = buildCotoSearchTerm(query);
+    const searchTerm = stripUnitTermsForSearch(query);
     const encoded = encodeURIComponent(searchTerm);
     const pageLimit = Math.max(limit, 24);
     const url = `${this.baseUrl}/sitios/cdigi/browse?_dyncharset=utf-8&Ntt=${encoded}&No=0&Nrpp=${pageLimit}&format=json`;
