@@ -75,9 +75,26 @@ export class CotoAdapter implements SupermarketAdapter {
           const descuentos = JSON.parse(dtoDescuentosRaw) as Array<{
             textoDescuento?: string;
             textoLlevando?: string;
+            precioDesc?: string;
+            imagenDescuento?: string;
           }>;
-          if (Array.isArray(descuentos) && descuentos.length > 0 && descuentos[0].textoDescuento) {
-            promoCondition = cleanPromoLabel(descuentos[0].textoDescuento);
+          if (Array.isArray(descuentos) && descuentos.length > 0) {
+            // Buscar descuento directo aplicable a 1 unidad (sin "Llevando 2" ni exclusivo Comunidad)
+            const directPromo = descuentos.find((d) => {
+              const isComunidad = (d.imagenDescuento || '').toLowerCase().includes('comunidad');
+              const hasMinQty = Boolean(d.textoLlevando && d.textoLlevando.trim().length > 0);
+              const pDesc = Number(d.precioDesc || 0);
+              return !isComunidad && !hasMinQty && pDesc > 0 && pDesc < regularPrice;
+            });
+
+            if (directPromo) {
+              promoPrice = Number(directPromo.precioDesc);
+              promoCondition = directPromo.textoDescuento
+                ? cleanPromoLabel(directPromo.textoDescuento)
+                : 'Oferta Coto';
+            } else if (descuentos[0].textoDescuento) {
+              promoCondition = cleanPromoLabel(descuentos[0].textoDescuento);
+            }
           }
         } catch {
           // ignorar

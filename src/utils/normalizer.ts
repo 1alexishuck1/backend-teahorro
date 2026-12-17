@@ -59,7 +59,14 @@ export function normalizeText(input: string): string {
 }
 
 export function expandArgentineQuery(query: string): string {
-  let q = query.trim();
+  let q = query
+    .trim()
+    .replace(/\bsche?ne?ider\b/gi, 'Schneider')
+    .replace(/\bheinec?ken\b/gi, 'Heineken')
+    .replace(/\bserenis+ima\b/gi, 'Serenisima')
+    .replace(/\btraviat+a\b/gi, 'Traviata')
+    .replace(/\bchocolin+as\b/gi, 'Chocolinas');
+
   if (/\bcoca\b/i.test(q) && !/\bcoca[\s-]*cola\b/i.test(q)) {
     q = q.replace(/\bcoca\b/gi, 'Coca Cola');
   }
