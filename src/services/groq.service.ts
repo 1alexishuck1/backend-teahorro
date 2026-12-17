@@ -132,18 +132,41 @@ const SPOKEN_NUMBERS: Record<string, number> = {
 };
 
 function fallbackParseNaturalList(text: string): ParsedVoiceItem[] {
-  const parts = text
+  // Proteger expresiones compuestas con "y" antes de dividir (ej: "litro y medio", "kilo y medio")
+  const normalized = text
+    .replace(/\b(?:un\s+)?litros?\s+y\s+medio\b/gi, '1.5 litros')
+    .replace(/\b(?:un\s+)?kilos?\s+y\s+medio\b/gi, '1.5 kg')
+    .replace(/\bmedio\s+litro\b/gi, '500 ml')
+    .replace(/\bmedio\s+kilo\b/gi, '500 g')
+    .replace(/\b(?:che|necesito|quiero|comprar|busca|buscame|agrega|agregame|traeme|dame|por favor)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const parts = normalized
     .split(/(?:,|\n|\by\b)/i)
-    .map((p) => p.replace(/^(?:che|necesito|quiero|agrega|agregame|traeme|dame)\s+/i, '').trim())
-    .filter((p) => p.length >= 2);
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 2 && !/^(medio|media|kilos?|litros?)$/i.test(p));
 
   return parts.map((part) => {
+    // Ej: "2 kilos de arroz gallo" -> quantity: 2, query: "arroz gallo 1 kg"
+    const weightCountMatch = part.match(
+      /^(\d{1,2}|un|uno|una|dos|tres|cuatro|cinco)\s+(kilos?|kgs?|litros?|lts?)\s+(?:de\s+)?(.+)$/i
+    );
+    if (weightCountMatch) {
+      const rawNum = weightCountMatch[1].toLowerCase();
+      const qty = SPOKEN_NUMBERS[rawNum] ?? Number(rawNum);
+      const unit = /kilo|kg/i.test(weightCountMatch[2]) ? '1 kg' : '1 litro';
+      if (!Number.isNaN(qty) && qty >= 1 && qty <= 99) {
+        return { query: `${weightCountMatch[3].trim()} ${unit}`, quantity: qty };
+      }
+    }
+
     const m = part.match(/^(\d{1,2}|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(.+)$/i);
     if (m) {
       const rawNum = m[1].toLowerCase();
       const qty = SPOKEN_NUMBERS[rawNum] ?? Number(rawNum);
       if (!Number.isNaN(qty) && qty >= 1 && qty <= 99) {
-        return { query: m[2].trim(), quantity: qty };
+        return { query: m[2].replace(/^de\s+/i, '').trim(), quantity: qty };
       }
     }
     return { query: part, quantity: 1 };

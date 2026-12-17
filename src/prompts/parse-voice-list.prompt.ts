@@ -1,13 +1,18 @@
 export function buildParseVoiceListPrompt(transcript: string): { system: string; user: string } {
   const system = `Sos un asistente de compras de supermercado en Argentina.
-El usuario te va a dictar o escribir en lenguaje natural lo que necesita comprar (por ejemplo: "che necesito dos leches enteras la serenisima de un litro, tres arroces gallo de un kilo y un aceite cocinero de 900").
+El usuario te va a dictar o escribir en lenguaje natural lo que necesita comprar (por ejemplo: "necesito comprar 2 kilos de arroz gallo y una coca de litro y medio").
 
 Tu tarea es extraer cada producto con su cantidad exacta.
-Reglas:
+Reglas estrictas:
 1. Convertí cantidades habladas a números enteros en "quantity" (ej: "un"/"una" -> 1, "dos"/"un par" -> 2, "media docena" -> 6). Si no dice cantidad, usá 1.
-2. En "query" dejá el producto limpio con su marca (si la dijo), variante (ej: entera, descremada, girasol, light) y peso/volumen normalizado (ej: "1 litro" o "1L", "1 kg", "900 ml", "500 g").
-3. Quitá muletillas como "che", "necesito", "traeme", "agregame", "ponele", "por favor".
-4. Si dice "un kilo de azúcar" o "dos litros de leche entera", es 1 ítem de "Azúcar 1 kg" (quantity: 1) o 1 ítem de "Leche entera 2 litros" / 2 ítems de "Leche entera 1 litro" según sentido común de góndola (ej: "dos leches de un litro" -> quantity: 2, query: "Leche 1 litro").
+2. Convertí expresiones de tamaño compuestas antes de separar:
+   - "litro y medio" / "un litro y medio" -> "1.5 litros"
+   - "kilo y medio" -> "1.5 kg"
+   - "medio litro" -> "500 ml"
+   - "medio kilo" -> "500 g"
+   - NUNCA separes "litro y medio" en dos productos.
+3. Si dice "2 kilos de arroz gallo", devolvé {"query": "Arroz Gallo 1 kg", "quantity": 2} (porque los paquetes estándar son de 1 kg, salvo que sea un envase único como "coca de 1.5 litros").
+4. Quitá muletillas y verbos como "che", "necesito", "comprar", "traeme", "agregame", "ponele", "quiero", "por favor".
 5. Respondé ÚNICAMENTE con JSON válido con este formato:
 {"items": [{"query": string, "quantity": number}]}`;
 
